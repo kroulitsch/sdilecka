@@ -4,6 +4,11 @@ header('Content-Type: application/json; charset=utf-8');
 $maxBytes = 20 * 1024 * 1024;
 $limitMb = round($maxBytes / 1024 / 1024);
 $alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
+$roomSecret = 'zmen-tento-tajny-klic-pred-nasazenim';
+
+function roomFolder(string $code, string $secret): string {
+    return hash_hmac('sha256', $code, $secret);
+}
 
 $storageDir = __DIR__ . '/storage';
 if (!is_dir($storageDir)) {
@@ -16,15 +21,14 @@ $code = preg_replace('/[^A-Z0-9]/', '', strtoupper($_GET['code'] ?? ''));
 # GET create
 if ($action === 'create') {
     do {
-        # generate passcode
         $code = '';
         for ($i = 0; $i < 5; $i++) {
             $code .= $alphabet[random_int(0, strlen($alphabet) - 1)];
         }
-        $sessionPath = $storageDir . '/' . $code;
-    } while (is_dir($sessionPath)); # generate until a directory is free
+        $folder = roomFolder($code, $roomSecret);
+        $sessionPath = $storageDir . '/' . $folder;
+    } while (is_dir($sessionPath));
 
-    # create a new folder
     if (!mkdir($sessionPath, 0755, true)) {
         http_response_code(500);
         echo json_encode(['ok' => false, 'error' => 'Could not create a folder']);
@@ -34,7 +38,6 @@ if ($action === 'create') {
     $templatePath = __DIR__ . '/room_template.html';
     $targetHtml = $sessionPath . '/index.html';
 
-    # copy room's index.html
     if (!is_file($templatePath) || !copy($templatePath, $targetHtml)) {
         @rmdir($sessionPath);
         http_response_code(500);
@@ -42,12 +45,14 @@ if ($action === 'create') {
         exit;
     }
 
-    echo json_encode(['ok' => true, 'code' => $code]);
+    echo json_encode(['ok' => true, 'code' => $code, 'folder' => $folder]);
     exit;
 }
 
-$sessionPath = $storageDir . '/' . $code;
-if ($code === '' || !is_dir($sessionPath)) {
+$folder = $code !== '' ? roomFolder($code, $roomSecret) : '';
+$sessionPath = $folder !== '' ? $storageDir . '/' . $folder : '';
+
+if ($code === '' || $folder === '' || !is_dir($sessionPath)) {
     http_response_code(404);
     echo json_encode(['ok' => false, 'error' => 'Session does not exist']);
     exit;
@@ -55,7 +60,7 @@ if ($code === '' || !is_dir($sessionPath)) {
 
 # GET check
 if ($action === 'check') {
-    echo json_encode(['ok' => true, 'code' => $code]);
+    echo json_encode(['ok' => true, 'code' => $code, 'folder' => $folder]);
     exit;
 }
 
@@ -86,7 +91,6 @@ if ($action === 'upload') {
         exit;
     }
 
-    # upload error
     if ($_FILES['file']['error'] !== UPLOAD_ERR_OK) {
         http_response_code(400);
         echo json_encode(['ok' => false, 'error' => 'Upload error: ' . $_FILES['file']['error']]);
@@ -95,14 +99,12 @@ if ($action === 'upload') {
 
     $uploadedSize = $_FILES['file']['size'] ?? 0;
 
-    # file empty
     if ($uploadedSize <= 0) {
         http_response_code(400);
         echo json_encode(['ok' => false, 'error' => 'File is empty']);
         exit;
     }
 
-    # file too big
     if ($uploadedSize > $maxBytes) {
         $sizeMb = round($uploadedSize / 1024 / 1024, 1);
         http_response_code(413);
@@ -110,7 +112,6 @@ if ($action === 'upload') {
         exit;
     }
 
-    # safe name
     $origName = basename($_FILES['file']['name']);
     $safeName = preg_replace('/[^a-zA-Z0-9._-]/', '_', $origName);
     if ($safeName === '' || $safeName[0] === '.') {
@@ -121,7 +122,6 @@ if ($action === 'upload') {
     $baseName = $pathInfo['filename'];
     $ext = isset($pathInfo['extension']) && $pathInfo['extension'] !== '' ? '.' . $pathInfo['extension'] : '';
 
-    # check duplicities
     $finalName = $safeName;
     $counter = 1;
     while (file_exists($sessionPath . '/' . $finalName)) {
@@ -129,7 +129,6 @@ if ($action === 'upload') {
         $counter++;
     }
 
-    # upload file
     $targetPath = $sessionPath . '/' . $finalName;
     if (!move_uploaded_file($_FILES['file']['tmp_name'], $targetPath)) {
         http_response_code(500);
@@ -167,7 +166,6 @@ if ($action === 'download') {
 
     $realBase = realpath($sessionPath);
     $fullPath = realpath($sessionPath . '/' . $fileName);
-    # download file
     if ($realBase === false || $fullPath === false || strpos($fullPath, $realBase . DIRECTORY_SEPARATOR) !== 0 || !is_file($fullPath)) {
         http_response_code(404);
         header('Content-Type: application/json; charset=utf-8');
@@ -196,7 +194,6 @@ if ($action === 'delete') {
     $rawFile = is_array($input) && isset($input['file']) ? (string)$input['file'] : ($_POST['file'] ?? $_GET['file'] ?? '');
     $fileName = basename($rawFile);
 
-    # invalid file name
     if ($fileName === '' || $fileName === '.' || $fileName === '..') {
         http_response_code(400);
         echo json_encode(['ok' => false, 'error' => 'Invalid file name']);
@@ -206,21 +203,18 @@ if ($action === 'delete') {
     $realBase = realpath($sessionPath);
     $fullPath = realpath($sessionPath . '/' . $fileName);
 
-    # file does not exist
     if ($realBase === false || $fullPath === false || strpos($fullPath, $realBase . DIRECTORY_SEPARATOR) !== 0 || !is_file($fullPath)) {
         http_response_code(404);
         echo json_encode(['ok' => false, 'error' => 'File not found']);
         exit;
     }
 
-    # could not delete file
     if (!unlink($fullPath)) {
         http_response_code(500);
         echo json_encode(['ok' => false, 'error' => 'Could not delete the file']);
         exit;
     }
 
-    # deleted
     echo json_encode(['ok' => true, 'deleted' => $fileName]);
     exit;
 }

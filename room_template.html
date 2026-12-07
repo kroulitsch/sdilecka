@@ -19,9 +19,13 @@
   <ul id="fileList"></ul>
 
   <script>
-    const parts = window.location.pathname.replace(/\/+$/, '').split('/');
-    const code = (parts[parts.length - 1] || '').toUpperCase();
+    const params = new URLSearchParams(window.location.search);
+    const code = (params.get('code') || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
     const apiBase = '../../api.php';
+
+    if (!code) {
+      window.location.href = '../../';
+    }
 
     document.getElementById('roomCode').textContent = code;
     document.title = 'Místnost ' + code;

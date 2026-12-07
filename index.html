@@ -37,7 +37,9 @@
             msg.textContent = data.error || 'Chyba při vytváření';
             return;
           }
-          window.location.href = './storage/' + encodeURIComponent(data.code) + '/';
+          const resolvedCode = (data.code || '').toUpperCase();
+          const folder = data.folder || resolvedCode;
+          window.location.href = `./storage/${encodeURIComponent(folder)}/?code=${encodeURIComponent(resolvedCode)}`;
         } catch (e) {
           msg.textContent = 'Chyba spojení';
         }
@@ -57,7 +59,9 @@
             msg.textContent = data.error || 'Místnost neexistuje';
             return;
           }
-          window.location.href = './storage/' + encodeURIComponent(data.code) + '/';
+          const resolvedCode = (data.code || code).toUpperCase();
+          const folder = data.folder || resolvedCode;
+          window.location.href = `./storage/${encodeURIComponent(folder)}/?code=${encodeURIComponent(resolvedCode)}`;
         } catch (e) {
           msg.textContent = 'Chyba spojení';
         }
