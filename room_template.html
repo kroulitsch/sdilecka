@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="cs">
+<head>
+  <meta charset="utf-8">
+  <title>Místnost</title>
+</head>
+<body>
+  <h1>Místnost: <span id="roomCode"></span></h1>
+  <p>
+    <a href="../../">Zpět na úvod</a>
+    <button id="deleteRoomBtn" type="button" style="margin-left: 12px;">Smazat místnost</button>
+  </p>
+
+  <input id="fileInput" type="file">
+  <button id="uploadBtn" type="button">Nahrát soubor</button>
+  <p id="msg"></p>
+
+  <h2>Soubory</h2>
+  <ul id="fileList"></ul>
+
+  <script>
+    const parts = window.location.pathname.replace(/\/+$/, '').split('/');
+    const code = (parts[parts.length - 1] || '').toUpperCase();
+    const apiBase = '../../api.php';
+
+    document.getElementById('roomCode').textContent = code;
+    document.title = 'Místnost ' + code;
+
+    const fileInput = document.getElementById('fileInput');
+    const uploadBtn = document.getElementById('uploadBtn');
+    const msg = document.getElementById('msg');
+    const fileList = document.getElementById('fileList');
+    const deleteRoomBtn = document.getElementById('deleteRoomBtn');
+
+    let isLoading = false;
+
+    async function loadFiles(clearMsg = false) {
+      if (isLoading) return;
+      isLoading = true;
+
+      if (clearMsg) {
+        msg.textContent = '';
+      }
+
+      try {
+        const res = await fetch(`${apiBase}?action=list&code=${encodeURIComponent(code)}`);
+        if (res.status === 404) {
+            window.location.href = '../../';
+            return;
+        }
+
+        const data = await res.json();
+        fileList.innerHTML = '';
+
+        if (!res.ok || !data.ok) {
+          msg.textContent = data.error || 'Chyba při načítání souborů';
+          return;
+        }
+
+        for (const f of data.files) {
+          const li = document.createElement('li');
+
+          const link = document.createElement('a');
+          link.href = `${apiBase}?action=download&code=${encodeURIComponent(code)}&file=${encodeURIComponent(f.name)}`;
+          link.textContent = `${f.name} (${f.size} B)`;
+
+          const delBtn = document.createElement('button');
+          delBtn.type = 'button';
+          delBtn.textContent = 'Smazat';
+          delBtn.style.marginLeft = '8px';
+          delBtn.addEventListener('click', async () => {
+            const dRes = await fetch(`${apiBase}?action=delete&code=${encodeURIComponent(code)}`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ file: f.name })
+            });
+            const dData = await dRes.json();
+            if (!dRes.ok || !dData.ok) {
+              msg.textContent = dData.error || 'Nepodařilo se smazat soubor';
+              return;
+            }
+            msg.textContent = `Smazáno: ${f.name}`;
+            loadFiles(false);
+          });
+
+          li.appendChild(link);
+          li.appendChild(delBtn);
+          fileList.appendChild(li);
+        }
+      } catch (e) {
+        msg.textContent = 'Chyba při obnovování seznamu';
+      } finally {
+        isLoading = false;
+      }
+    }
+
+    uploadBtn.addEventListener('click', async () => {
+      msg.textContent = '';
+      if (!fileInput.files.length) {
+        msg.textContent = 'Vyber soubor';
+        return;
+      }
+
+      const fd = new FormData();
+      fd.append('file', fileInput.files[0]);
+
+      const res = await fetch(`${apiBase}?action=upload&code=${encodeURIComponent(code)}`, {
+        method: 'POST',
+        body: fd
+      });
+      const data = await res.json();
+
+      if (!res.ok || !data.ok) {
+        msg.textContent = data.error || 'Chyba při nahrávání';
+        return;
+      }
+
+      msg.textContent = data.notice ? `${data.file} — ${data.notice}` : `Nahráno: ${data.file}`;
+      fileInput.value = '';
+      loadFiles();
+    });
+
+    deleteRoomBtn.addEventListener('click', async () => {
+      if (!confirm(`Opravdu smazat místnost ${code} včetně všech souborů?`)) {
+        return;
+      }
+
+      deleteRoomBtn.disabled = true;
+      msg.textContent = '';
+
+      try {
+        const res = await fetch(`${apiBase}?action=delete_room&code=${encodeURIComponent(code)}`, {
+          method: 'POST'
+        });
+        const data = await res.json();
+
+        if (!res.ok || !data.ok) {
+          msg.textContent = data.error || 'Nepodařilo se smazat místnost';
+          deleteRoomBtn.disabled = false;
+          return;
+        }
+
+        window.location.href = '../../';
+      } catch (e) {
+        msg.textContent = 'Chyba při mazání místnosti';
+        deleteRoomBtn.disabled = false;
+      }
+    });
+
+    loadFiles(true);
+    setInterval(() => loadFiles(false), 3000);
+  </script>
+</body>
+</html>

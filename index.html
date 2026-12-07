@@ -4,15 +4,64 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
 
-    <title>Sketch</title>
+    <title>Sdílečka</title>
+    <link rel="icon" type="image/x-icon" href="../prsi/images/karta.ico">
 
     <link rel="stylesheet" type="text/css" href="style.css">
-
-    <script src="libraries/p5.min.js"></script>
-    <script src="libraries/p5.sound.min.js"></script>
   </head>
 
   <body>
-    <script src="sketch.js"></script>
+    <h1>Sdílečka</h1>
+
+    <button id="createBtn" type="button">Založit novou místnost</button>
+
+    <br>
+    
+    <input id="codeInput" type="text" maxlength="5" placeholder="Kód">
+    <button id="joinBtn" type="button">Připojit se k existující místnosti</button>
+
+    <p id="msg">nejaka message</p>
+
+    <script>
+      const createBtn = document.getElementById('createBtn');
+      const joinBtn = document.getElementById('joinBtn');
+      const codeInput = document.getElementById('codeInput');
+      const msg = document.getElementById('msg');
+
+      createBtn.addEventListener('click', async () => {
+        msg.textContent = '';
+        try {
+          const res = await fetch('api.php?action=create');
+          const data = await res.json();
+          if (!res.ok || !data.ok) {
+            msg.textContent = data.error || 'Chyba při vytváření';
+            return;
+          }
+          window.location.href = './storage/' + encodeURIComponent(data.code) + '/';
+        } catch (e) {
+          msg.textContent = 'Chyba spojení';
+        }
+      });
+
+      joinBtn.addEventListener('click', async () => {
+        msg.textContent = '';
+        const code = codeInput.value.trim().toUpperCase();
+        if (!code) {
+          msg.textContent = 'Zadej kód';
+          return;
+        }
+        try {
+          const res = await fetch('api.php?action=check&code=' + encodeURIComponent(code));
+          const data = await res.json();
+          if (!res.ok || !data.ok) {
+            msg.textContent = data.error || 'Místnost neexistuje';
+            return;
+          }
+          window.location.href = './storage/' + encodeURIComponent(data.code) + '/';
+        } catch (e) {
+          msg.textContent = 'Chyba spojení';
+        }
+      });
+    </script>
   </body>
 </html>
