@@ -6,10 +6,21 @@
 </head>
 <body>
   <h1>Místnost: <span id="roomCode"></span></h1>
+  <p>Expires: <span id="roomExpires">-</span></p>
   <p>
     <a href="../../">Zpět na úvod</a>
-    <button id="deleteRoomBtn" type="button" style="margin-left: 12px;">Smazat místnost</button>
   </p>
+
+  <div>
+    <span id="adminControls" style="display: none;">
+      <input id="adminPasswordInput" type="password" placeholder="Admin password">
+    </span>
+    <input id="extendHoursInput" type="number" min="0.1" max="168" step="0.5" value="24">
+    <button id="extendRoomBtn" type="button">Extend TTL</button>
+    <button id="deleteRoomBtn" type="button" style="margin-left: 12px;">Smazat místnost</button>
+  </div>
+
+  <br>
 
   <input id="fileInput" type="file">
   <button id="uploadBtn" type="button">Nahrát soubor</button>
@@ -35,8 +46,30 @@
     const msg = document.getElementById('msg');
     const fileList = document.getElementById('fileList');
     const deleteRoomBtn = document.getElementById('deleteRoomBtn');
+    const extendRoomBtn = document.getElementById('extendRoomBtn');
+    const adminControls = document.getElementById('adminControls');
+    const adminPasswordInput = document.getElementById('adminPasswordInput');
+    const extendHoursInput = document.getElementById('extendHoursInput');
+    const roomExpires = document.getElementById('roomExpires');
 
     let isLoading = false;
+
+    function updateExpiresLabel(expiresAt) {
+      if (!expiresAt) {
+        roomExpires.textContent = '-';
+        return;
+      }
+      const d = new Date(expiresAt * 1000);
+      roomExpires.textContent = d.toLocaleString();
+    }
+
+    function updateAdminControls(hasAdminPassword) {
+      const required = Boolean(hasAdminPassword);
+      adminControls.style.display = required ? '' : 'none';
+      if (!required) {
+        adminPasswordInput.value = '';
+      }
+    }
 
     async function loadFiles(clearMsg = false) {
       if (isLoading) return;
@@ -48,9 +81,9 @@
 
       try {
         const res = await fetch(`${apiBase}?action=list&code=${encodeURIComponent(code)}`);
-        if (res.status === 404) {
-            window.location.href = '../../';
-            return;
+        if (res.status === 404 || res.status === 410) {
+          window.location.href = '../../';
+          return;
         }
 
         const data = await res.json();
@@ -60,6 +93,9 @@
           msg.textContent = data.error || 'Chyba při načítání souborů';
           return;
         }
+
+        updateExpiresLabel(data.expires_at);
+        updateAdminControls(data.has_admin_password);
 
         for (const f of data.files) {
           const li = document.createElement('li');
@@ -124,6 +160,32 @@
       loadFiles();
     });
 
+    extendRoomBtn.addEventListener('click', async () => {
+      msg.textContent = '';
+      const hoursVal = parseFloat(extendHoursInput.value);
+      const addSeconds = Number.isFinite(hoursVal) ? Math.round(hoursVal * 3600) : 86400;
+
+      try {
+        const res = await fetch(`${apiBase}?action=extend_room&code=${encodeURIComponent(code)}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            password: adminPasswordInput.value,
+            add_seconds: addSeconds
+          })
+        });
+        const data = await res.json();
+        if (!res.ok || !data.ok) {
+          msg.textContent = data.error || 'Extend failed';
+          return;
+        }
+        updateExpiresLabel(data.expires_at);
+        msg.textContent = 'OK';
+      } catch (e) {
+        msg.textContent = 'Error';
+      }
+    });
+
     deleteRoomBtn.addEventListener('click', async () => {
       if (!confirm(`Opravdu smazat místnost ${code} včetně všech souborů?`)) {
         return;
@@ -134,7 +196,11 @@
 
       try {
         const res = await fetch(`${apiBase}?action=delete_room&code=${encodeURIComponent(code)}`, {
-          method: 'POST'
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            password: adminPasswordInput.value
+          })
         });
         const data = await res.json();
 
