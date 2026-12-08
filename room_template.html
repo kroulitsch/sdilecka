@@ -2,32 +2,62 @@
 <html lang="cs">
 <head>
   <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Místnost</title>
+  <link rel="icon" type="image/x-icon" href="../../prsi/images/karta.ico">
+  <link rel="stylesheet" type="text/css" href="../../style.css">
 </head>
-<body>
-  <h1>Místnost: <span id="roomCode"></span></h1>
-  <p>Expires: <span id="roomExpires">-</span></p>
-  <p>
-    <a href="../../">Zpět na úvod</a>
-  </p>
+<body class="room-page">
+  <header class="brand-header">
+    <a href="../../" class="brand-title">Sdílečka</a>
+  </header>
 
-  <div>
-    <span id="adminControls" style="display: none;">
-      <input id="adminPasswordInput" type="password" placeholder="Admin password">
-    </span>
-    <input id="extendHoursInput" type="number" min="0.1" max="168" step="0.5" value="24">
-    <button id="extendRoomBtn" type="button">Extend TTL</button>
-    <button id="deleteRoomBtn" type="button" style="margin-left: 12px;">Smazat místnost</button>
-  </div>
+  <main class="room-container">
+    <section class="card room-header-card">
+      <div class="room-top-row">
+        <div>
+          <span class="room-kicker">Místnost</span>
+          <h1 id="roomCode" class="room-code">-----</h1>
+        </div>
+        <a href="../../" class="btn secondary">Zpět na úvod</a>
+      </div>
+      <p class="room-meta">Expirace: <strong id="roomExpires">-</strong></p>
+    </section>
 
-  <br>
+    <section class="card">
+      <h2>Správa místnosti</h2>
+      <div class="room-controls">
+        <div class="field admin-field" id="adminControls" style="display: none;">
+          <label for="adminPasswordInput">Admin heslo</label>
+          <input id="adminPasswordInput" type="password" autocomplete="current-password" placeholder="Zadej admin heslo">
+        </div>
 
-  <input id="fileInput" type="file">
-  <button id="uploadBtn" type="button">Nahrát soubor</button>
-  <p id="msg"></p>
+        <div class="field extend-field">
+          <label for="extendHoursInput">Přidat hodin</label>
+          <input id="extendHoursInput" type="number" min="0.1" max="168" step="0.5" value="24">
+        </div>
 
-  <h2>Soubory</h2>
-  <ul id="fileList"></ul>
+        <div class="room-btn-group">
+          <button id="extendRoomBtn" type="button">Prodloužit TTL</button>
+          <button id="deleteRoomBtn" class="danger" type="button">Smazat místnost</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Nahrát soubor</h2>
+      <div class="upload-row">
+        <input id="fileInput" type="file">
+        <button id="uploadBtn" type="button">Nahrát soubor</button>
+      </div>
+      <p id="msg" class="room-msg" aria-live="polite"></p>
+    </section>
+
+    <section class="card">
+      <h2>Soubory</h2>
+      <ul id="fileList" class="file-list"></ul>
+    </section>
+  </main>
 
   <script>
     const params = new URLSearchParams(window.location.search);
@@ -39,7 +69,7 @@
     }
 
     document.getElementById('roomCode').textContent = code;
-    document.title = 'Místnost ' + code;
+    document.title = 'Místnost ' + code + ' — Sdílečka';
 
     const fileInput = document.getElementById('fileInput');
     const uploadBtn = document.getElementById('uploadBtn');
@@ -53,6 +83,22 @@
     const roomExpires = document.getElementById('roomExpires');
 
     let isLoading = false;
+
+    function setMsg(text, type = '') {
+      msg.textContent = text;
+      msg.className = 'room-msg' + (type ? ' ' + type : '');
+    }
+
+    function formatSize(bytes) {
+      const n = Number(bytes) || 0;
+      if (n < 1024) {
+        return `${n} B`;
+      }
+      if (n < 1024 * 1024) {
+        return `${(n / 1024).toFixed(1)} KB`;
+      }
+      return `${(n / (1024 * 1024)).toFixed(2)} MB`;
+    }
 
     function updateExpiresLabel(expiresAt) {
       if (!expiresAt) {
@@ -76,7 +122,7 @@
       isLoading = true;
 
       if (clearMsg) {
-        msg.textContent = '';
+        setMsg('');
       }
 
       try {
@@ -90,24 +136,34 @@
         fileList.innerHTML = '';
 
         if (!res.ok || !data.ok) {
-          msg.textContent = data.error || 'Chyba při načítání souborů';
+          setMsg(data.error || 'Chyba při načítání souborů', 'error');
           return;
         }
 
         updateExpiresLabel(data.expires_at);
         updateAdminControls(data.has_admin_password);
 
+        if (!data.files.length) {
+          const emptyLi = document.createElement('li');
+          emptyLi.className = 'file-empty';
+          emptyLi.textContent = 'V místnosti zatím nejsou žádné soubory.';
+          fileList.appendChild(emptyLi);
+          return;
+        }
+
         for (const f of data.files) {
           const li = document.createElement('li');
+          li.className = 'file-item';
 
           const link = document.createElement('a');
+          link.className = 'file-link';
           link.href = `${apiBase}?action=download&code=${encodeURIComponent(code)}&file=${encodeURIComponent(f.name)}`;
-          link.textContent = `${f.name} (${f.size} B)`;
+          link.textContent = `${f.name} (${formatSize(f.size)})`;
 
           const delBtn = document.createElement('button');
           delBtn.type = 'button';
+          delBtn.className = 'danger small';
           delBtn.textContent = 'Smazat';
-          delBtn.style.marginLeft = '8px';
           delBtn.addEventListener('click', async () => {
             const dRes = await fetch(`${apiBase}?action=delete&code=${encodeURIComponent(code)}`, {
               method: 'POST',
@@ -116,10 +172,10 @@
             });
             const dData = await dRes.json();
             if (!dRes.ok || !dData.ok) {
-              msg.textContent = dData.error || 'Nepodařilo se smazat soubor';
+              setMsg(dData.error || 'Nepodařilo se smazat soubor', 'error');
               return;
             }
-            msg.textContent = `Smazáno: ${f.name}`;
+            setMsg(`Smazáno: ${f.name}`, 'ok');
             loadFiles(false);
           });
 
@@ -128,16 +184,16 @@
           fileList.appendChild(li);
         }
       } catch (e) {
-        msg.textContent = 'Chyba při obnovování seznamu';
+        setMsg('Chyba při obnovování seznamu', 'error');
       } finally {
         isLoading = false;
       }
     }
 
     uploadBtn.addEventListener('click', async () => {
-      msg.textContent = '';
+      setMsg('');
       if (!fileInput.files.length) {
-        msg.textContent = 'Vyber soubor';
+        setMsg('Vyber soubor', 'error');
         return;
       }
 
@@ -151,17 +207,17 @@
       const data = await res.json();
 
       if (!res.ok || !data.ok) {
-        msg.textContent = data.error || 'Chyba při nahrávání';
+        setMsg(data.error || 'Chyba při nahrávání', 'error');
         return;
       }
 
-      msg.textContent = data.notice ? `${data.file} — ${data.notice}` : `Nahráno: ${data.file}`;
+      setMsg(data.notice ? `${data.file} — ${data.notice}` : `Nahráno: ${data.file}`, 'ok');
       fileInput.value = '';
       loadFiles();
     });
 
     extendRoomBtn.addEventListener('click', async () => {
-      msg.textContent = '';
+      setMsg('');
       const hoursVal = parseFloat(extendHoursInput.value);
       const addSeconds = Number.isFinite(hoursVal) ? Math.round(hoursVal * 3600) : 86400;
 
@@ -176,13 +232,13 @@
         });
         const data = await res.json();
         if (!res.ok || !data.ok) {
-          msg.textContent = data.error || 'Extend failed';
+          setMsg(data.error || 'Nepodařilo se prodloužit platnost', 'error');
           return;
         }
         updateExpiresLabel(data.expires_at);
-        msg.textContent = 'OK';
+        setMsg('Platnost místnosti prodloužena.', 'ok');
       } catch (e) {
-        msg.textContent = 'Error';
+        setMsg('Chyba spojení', 'error');
       }
     });
 
@@ -192,7 +248,7 @@
       }
 
       deleteRoomBtn.disabled = true;
-      msg.textContent = '';
+      setMsg('');
 
       try {
         const res = await fetch(`${apiBase}?action=delete_room&code=${encodeURIComponent(code)}`, {
@@ -205,14 +261,14 @@
         const data = await res.json();
 
         if (!res.ok || !data.ok) {
-          msg.textContent = data.error || 'Nepodařilo se smazat místnost';
+          setMsg(data.error || 'Nepodařilo se smazat místnost', 'error');
           deleteRoomBtn.disabled = false;
           return;
         }
 
         window.location.href = '../../';
       } catch (e) {
-        msg.textContent = 'Chyba při mazání místnosti';
+        setMsg('Chyba při mazání místnosti', 'error');
         deleteRoomBtn.disabled = false;
       }
     });

@@ -3,41 +3,172 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-
     <title>Sdílečka</title>
     <link rel="icon" type="image/x-icon" href="../prsi/images/karta.ico">
-
     <link rel="stylesheet" type="text/css" href="style.css">
   </head>
 
-  <body>
-    <h1>Sdílečka</h1>
+  <body class="mode-split">
+    <header class="brand-header">
+      <a href="./" class="brand-title">Sdílečka</a>
+    </header>
 
-    <label for="ttlHoursInput">TTL (hours):</label>
-    <input id="ttlHoursInput" type="number" min="0.1" max="168" step="0.5" value="24">
-    <br>
-    <label for="adminPassInput">Admin password:</label>
-    <input id="adminPassInput" type="password" autocomplete="new-password">
-    <br>
-    <button id="createBtn" type="button">Založit novou místnost</button>
+    <main class="split-stage">
+      <section class="panel panel-join" id="joinPanel">
+        <div class="panel-inner">
+          <h2>Připojit se k místnosti</h2>
+          <button id="openJoinBtn" class="hero-btn" type="button">Připojit se k místnosti</button>
 
-    <br>
-    
-    <input id="codeInput" type="text" maxlength="5" placeholder="Kód">
-    <button id="joinBtn" type="button">Připojit se k existující místnosti</button>
+          <div class="panel-form" id="joinForm">
+            <div class="code-slots" id="codeSlots" aria-label="Kód místnosti">
+              <input class="code-slot" type="text" maxlength="1" inputmode="text" autocomplete="off" aria-label="1. znak">
+              <input class="code-slot" type="text" maxlength="1" inputmode="text" autocomplete="off" aria-label="2. znak">
+              <input class="code-slot" type="text" maxlength="1" inputmode="text" autocomplete="off" aria-label="3. znak">
+              <input class="code-slot" type="text" maxlength="1" inputmode="text" autocomplete="off" aria-label="4. znak">
+              <input class="code-slot" type="text" maxlength="1" inputmode="text" autocomplete="off" aria-label="5. znak">
+              <input class="code-slot" type="text" maxlength="1" inputmode="text" autocomplete="off" aria-label="6. znak">
+            </div>
 
-    <p id="msg"></p>
+            <div class="actions">
+              <button id="joinSubmitBtn" type="button">Vstoupit</button>
+              <button class="back-btn secondary" type="button">Zpět</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="panel panel-create" id="createPanel">
+        <div class="panel-inner">
+          <h2>Založit novou místnost</h2>
+          <button id="openCreateBtn" class="hero-btn" type="button">Založit novou místnost</button>
+
+          <div class="panel-form" id="createForm">
+            <div class="field">
+              <label for="ttlHoursInput">Expirace (hodiny)</label>
+              <input id="ttlHoursInput" type="number" min="0.1" max="168" step="0.5" value="24">
+            </div>
+
+            <div class="field">
+              <label for="adminPassInput">Admin heslo (volitelné)</label>
+              <input id="adminPassInput" type="password" autocomplete="new-password" placeholder="Nech prázdné pro bez hesla">
+            </div>
+
+            <div class="actions">
+              <button id="createSubmitBtn" type="button">Vytvořit místnost</button>
+              <button class="back-btn secondary" type="button">Zpět</button>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <p id="msg" class="toast" aria-live="polite"></p>
 
     <script>
-      const createBtn = document.getElementById('createBtn');
-      const joinBtn = document.getElementById('joinBtn');
-      const codeInput = document.getElementById('codeInput');
+      const body = document.body;
+      const openJoinBtn = document.getElementById('openJoinBtn');
+      const openCreateBtn = document.getElementById('openCreateBtn');
+      const backBtns = document.querySelectorAll('.back-btn');
+      const slots = Array.from(document.querySelectorAll('.code-slot'));
+      const joinSubmitBtn = document.getElementById('joinSubmitBtn');
+      const createSubmitBtn = document.getElementById('createSubmitBtn');
       const ttlHoursInput = document.getElementById('ttlHoursInput');
       const adminPassInput = document.getElementById('adminPassInput');
       const msg = document.getElementById('msg');
 
-      createBtn.addEventListener('click', async () => {
-        msg.textContent = '';
+      function setMsg(text, type = '') {
+        msg.textContent = text;
+        msg.className = 'toast' + (type ? ' ' + type : '');
+      }
+
+      function setMode(mode) {
+        setMsg('');
+        body.classList.remove('mode-split', 'mode-join', 'mode-create');
+        body.classList.add('mode-' + mode);
+
+        if (mode === 'join') {
+          setTimeout(() => slots[0].focus(), 250);
+        } else if (mode === 'create') {
+          setTimeout(() => ttlHoursInput.focus(), 250);
+        }
+      }
+
+      openJoinBtn.addEventListener('click', () => setMode('join'));
+      openCreateBtn.addEventListener('click', () => setMode('create'));
+      backBtns.forEach((btn) => btn.addEventListener('click', () => setMode('split')));
+
+      function getCodeValue() {
+        return slots.map((s) => s.value.trim().toUpperCase()).join('').replace(/[^A-Z0-9]/g, '');
+      }
+
+      slots.forEach((slot, idx) => {
+        slot.addEventListener('input', () => {
+          const clean = slot.value.toUpperCase().replace(/[^A-Z0-9]/g, '');
+          slot.value = clean.slice(0, 1);
+          if (clean.length > 1) {
+            for (let i = 0; i < clean.length && idx + i < slots.length; i++) {
+              slots[idx + i].value = clean[i];
+            }
+          }
+          if (slot.value && idx < slots.length - 1) {
+            slots[idx + 1].focus();
+          }
+        });
+
+        slot.addEventListener('keydown', (e) => {
+          if (e.key === 'Backspace' && !slot.value && idx > 0) {
+            slots[idx - 1].focus();
+            slots[idx - 1].value = '';
+          } else if (e.key === 'ArrowLeft' && idx > 0) {
+            slots[idx - 1].focus();
+          } else if (e.key === 'ArrowRight' && idx < slots.length - 1) {
+            slots[idx + 1].focus();
+          } else if (e.key === 'Enter') {
+            joinSubmitBtn.click();
+          }
+        });
+
+        slot.addEventListener('paste', (e) => {
+          e.preventDefault();
+          const pasted = (e.clipboardData || window.clipboardData)
+            .getData('text')
+            .toUpperCase()
+            .replace(/[^A-Z0-9]/g, '')
+            .slice(0, slots.length);
+          for (let i = 0; i < slots.length; i++) {
+            slots[i].value = pasted[i] || '';
+          }
+          const nextIdx = Math.min(pasted.length, slots.length - 1);
+          slots[nextIdx].focus();
+        });
+      });
+
+      joinSubmitBtn.addEventListener('click', async () => {
+        setMsg('');
+        const code = getCodeValue();
+        if (!code) {
+          setMsg('Zadej kód místnosti', 'error');
+          slots[0].focus();
+          return;
+        }
+        try {
+          const res = await fetch('api.php?action=check&code=' + encodeURIComponent(code));
+          const data = await res.json();
+          if (!res.ok || !data.ok) {
+            setMsg(data.error || 'Místnost neexistuje', 'error');
+            return;
+          }
+          const resolvedCode = (data.code || code).toUpperCase();
+          const folder = data.folder || resolvedCode;
+          window.location.href = `./storage/${encodeURIComponent(folder)}/?code=${encodeURIComponent(resolvedCode)}`;
+        } catch (e) {
+          setMsg('Chyba spojení', 'error');
+        }
+      });
+
+      createSubmitBtn.addEventListener('click', async () => {
+        setMsg('');
+        createSubmitBtn.disabled = true;
         try {
           const hoursVal = parseFloat(ttlHoursInput.value);
           const ttlSeconds = Number.isFinite(hoursVal) ? Math.round(hoursVal * 3600) : 86400;
@@ -55,36 +186,16 @@
           });
           const data = await res.json();
           if (!res.ok || !data.ok) {
-            msg.textContent = data.error || 'Chyba při vytváření';
+            setMsg(data.error || 'Chyba při vytváření', 'error');
+            createSubmitBtn.disabled = false;
             return;
           }
           const resolvedCode = (data.code || '').toUpperCase();
           const folder = data.folder || resolvedCode;
           window.location.href = `./storage/${encodeURIComponent(folder)}/?code=${encodeURIComponent(resolvedCode)}`;
         } catch (e) {
-          msg.textContent = 'Chyba spojení';
-        }
-      });
-
-      joinBtn.addEventListener('click', async () => {
-        msg.textContent = '';
-        const code = codeInput.value.trim().toUpperCase();
-        if (!code) {
-          msg.textContent = 'Zadej kód';
-          return;
-        }
-        try {
-          const res = await fetch('api.php?action=check&code=' + encodeURIComponent(code));
-          const data = await res.json();
-          if (!res.ok || !data.ok) {
-            msg.textContent = data.error || 'Místnost neexistuje';
-            return;
-          }
-          const resolvedCode = (data.code || code).toUpperCase();
-          const folder = data.folder || resolvedCode;
-          window.location.href = `./storage/${encodeURIComponent(folder)}/?code=${encodeURIComponent(resolvedCode)}`;
-        } catch (e) {
-          msg.textContent = 'Chyba spojení';
+          setMsg('Chyba spojení', 'error');
+          createSubmitBtn.disabled = false;
         }
       });
     </script>
